@@ -1,0 +1,35 @@
+name: selfhost-cron
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+    - cron: "0 * * * *"
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call cron endpoints
+        env:
+          BASE_URL: ${{ secrets.APP_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          call() { curl -sS -m 120 -o /dev/null -w "$1 %{http_code}\n" -H "Authorization: Bearer $CRON_SECRET" "$BASE_URL$1" || true; }
+          case "$SCHEDULE" in
+            "*/5 * * * *")
+              call /api/cron/scheduled-actions
+              call /api/cron/automation-jobs
+              call /api/cron/bulk-inbox-action-recovery ;;
+            "0 * * * *")
+              call /api/watch/all
+              call /api/follow-up-reminders ;;
+            "0 4 * * *")
+              call /api/cron/draft-cleanup
+              call /api/cron/reasoning-retention
+              call /api/cron/mobile-push-retention
+              call /api/cron/email-send-operation-retention ;;
+            *)
+              call /api/cron/scheduled-actions
+              call /api/watch/all ;;
+          esac
